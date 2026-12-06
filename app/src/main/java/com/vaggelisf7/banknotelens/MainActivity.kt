@@ -460,7 +460,7 @@ class MainActivity : AppCompatActivity() {
                         })
                     } else {
                         wikidataResults.addView(TextView(this).apply {
-                            text = "Εγγραφές Wikidata: @{records.size}. Επίλεξε «ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΙΚΟΝΑ» για αναλυτικότερα δεδομένα."
+                            text = "Εγγραφές Wikidata: ${records.size}. Επίλεξε «ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΙΚΟΝΑ» για αναλυτικότερα δεδομένα."
                             textSize = 13f
                         })
                         records.forEach { entry ->
@@ -469,7 +469,7 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(8, 8, 8, 12)
                             }
                             block.addView(TextView(this).apply {
-                                text = "@{entry.label} (@{entry.id})"
+                                text = "${entry.label} (${entry.id})"
                                 textSize = 16f
                             })
                             block.addView(TextView(this).apply {
@@ -496,7 +496,7 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     wikidataResults.removeAllViews()
                     wikidataResults.addView(TextView(this).apply {
-                        text = "Η αναζήτηση Wikidata απέτυχε: @{e.message}"
+                        text = "Η αναζήτηση Wikidata απέτυχε: ${e.message}"
                     })
                 }
             }
@@ -511,7 +511,7 @@ class MainActivity : AppCompatActivity() {
         block.addView(loading)
         Thread {
             try {
-                val endpoint = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=@{entry.id}&props=labels%7Cdescriptions%7Cclaims%7Csitelinks%2Furls&languages=en%7Cel&languagefallback=1&format=json"
+                val endpoint = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${entry.id}&props=labels%7Cdescriptions%7Cclaims%7Csitelinks%2Furls&languages=en%7Cel&languagefallback=1&format=json"
                 val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity() {
                 val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
                 val entity = response.optJSONObject("entities")?.optJSONObject(entry.id)
-                    ?: throw IllegalStateException("Δεν επιστράφηκε η εγγραφή @{entry.id}")
+                    ?: throw IllegalStateException("Δεν επιστράφηκε η εγγραφή ${entry.id}")
                 val claims = entity.optJSONObject("claims") ?: JSONObject()
                 val countryId = claimEntityId(claims, "P17")
                 val typeId = claimEntityId(claims, "P31")
@@ -564,16 +564,16 @@ class MainActivity : AppCompatActivity() {
                         val artist = meta?.let { metadataValue(it, "Artist") }.orEmpty()
                         val credit = meta?.let { metadataValue(it, "Credit") }.orEmpty()
                         val description = meta?.let { metadataValue(it, "ImageDescription") }.orEmpty()
-                        imageDetails = "Αρχείο: $imageFile\nΆδεια: $license\nΣύνδεσμος άδειας: $licenseUrl\nΔημιουργός: @{artist.ifBlank { "Δεν αναφέρεται" }}\nΠίστωση: @{credit.ifBlank { "Δεν αναφέρεται" }}\n$description\n\nΈλεγξε την πρωτότυπη σελίδα πριν από οποιαδήποτε επαναχρησιμοποίηση."
+                        imageDetails = "Αρχείο: $imageFile\nΆδεια: $license\nΣύνδεσμος άδειας: $licenseUrl\nΔημιουργός: ${artist.ifBlank { "Δεν αναφέρεται" }}\nΠίστωση: ${credit.ifBlank { "Δεν αναφέρεται" }}\n$description\n\nΈλεγξε την πρωτότυπη σελίδα πριν από οποιαδήποτε επαναχρησιμοποίηση."
                     } else {
                         imageDetails = "Βρέθηκε αρχείο εικόνας ($imageFile), αλλά λείπουν πλήρη στοιχεία άδειας. Δεν εμφανίζεται ως εγκεκριμένη εικόνα αναφοράς."
                     }
                 }
                 val summary = buildString {
-                    append("Wikidata ID: @{entry.id}\n")
-                    append("Χώρα (P17): @{countryId ?: "Δεν δηλώνεται"}\n")
-                    append("Κατηγορία (P31): @{typeId ?: "Δεν δηλώνεται"}\n")
-                    append("Νόμισμα (P38): @{currencyId ?: "Δεν δηλώνεται"}\n\n")
+                    append("Wikidata ID: ${entry.id}\n")
+                    append("Χώρα (P17): ${countryId ?: "Δεν δηλώνεται"}\n")
+                    append("Κατηγορία (P31): ${typeId ?: "Δεν δηλώνεται"}\n")
+                    append("Νόμισμα (P38): ${currencyId ?: "Δεν δηλώνεται"}\n\n")
                     append(imageDetails)
                 }
                 mainHandler.post {
@@ -601,7 +601,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 mainHandler.post {
-                    loading.text = "Δεν ήταν δυνατή η ανάκτηση των αναλυτικών στοιχείων: @{e.message}"
+                    loading.text = "Δεν ήταν δυνατή η ανάκτηση των αναλυτικών στοιχείων: ${e.message}"
                 }
             }
         }.start()
