@@ -417,6 +417,10 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    private data class WikidataEntry(
+        val id: String, val label: String, val description: String, val pageUrl: String
+    )
+
     private fun searchWikidata() {
         val term = catalogQuery.text.toString().trim()
         if (term.isBlank()) {
@@ -433,45 +437,54 @@ class MainActivity : AppCompatActivity() {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 20000
-                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4 (educational banknote reference app)")
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
                 }
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
                 val results = json.optJSONArray("search")
-                val records = mutableListOf<Triple<String, String, String>>()
+                val records = mutableListOf<WikidataEntry>()
                 if (results != null) {
                     for (i in 0 until results.length()) {
                         val item = results.optJSONObject(i) ?: continue
-                        records.add(Triple(item.optString("label"), item.optString("description"), item.optString("url")))
+                        val id = item.optString("id").trim()
+                        if (!id.matches(Regex("Q[0-9]+"))) continue
+                        records.add(WikidataEntry(id, item.optString("label"),
+                            item.optString("description"), item.optString("url")))
                     }
                 }
                 mainHandler.post {
                     wikidataResults.removeAllViews()
                     if (records.isEmpty()) {
-                        wikidataResults.addView(TextView(this).apply { text = "Δεν βρέθηκαν εγγραφές. Δοκίμασε τον όρο στα αγγλικά." })
+                        wikidataResults.addView(TextView(this).apply {
+                            text = "Δεν βρέθηκαν εγγραφές. Δοκίμασε τον όρο στα αγγλικά."
+                        })
                     } else {
                         wikidataResults.addView(TextView(this).apply {
-                            text = "Εγγραφές Wikidata: ${records.size}. Η αντιστοίχιση είναι κειμενική και χρειάζεται έλεγχο."
+                            text = "Εγγραφές Wikidata: @{records.size}. Επίλεξε «ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΙΚΟΝΑ» για αναλυτικότερα δεδομένα."
                             textSize = 13f
                         })
-                        records.forEach { (label, description, pageUrl) ->
+                        records.forEach { entry ->
                             val block = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
                                 setPadding(8, 8, 8, 12)
                             }
                             block.addView(TextView(this).apply {
-                                text = label
+                                text = "@{entry.label} (@{entry.id})"
                                 textSize = 16f
                             })
                             block.addView(TextView(this).apply {
-                                text = description.ifBlank { "Δεν υπάρχει περιγραφή." }
+                                text = entry.description.ifBlank { "Δεν υπάρχει περιγραφή." }
                                 textSize = 13f
+                            })
+                            block.addView(Button(this).apply {
+                                text = "ΣΤΟΙΧΕΙΑ ΚΑΙ ΕΙΚΟΝΑ"
+                                setOnClickListener { loadWikidataDetails(entry, block) }
                             })
                             block.addView(Button(this).apply {
                                 text = "Άνοιγμα εγγραφής Wikidata"
                                 setOnClickListener {
-                                    if (pageUrl.isNotBlank()) startActivity(
-                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pageUrl))
+                                    if (entry.pageUrl.isNotBlank()) startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(entry.pageUrl))
                                     )
                                 }
                             })
@@ -482,11 +495,125 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 mainHandler.post {
                     wikidataResults.removeAllViews()
-                    wikidataResults.addView(TextView(this).apply { text = "Η αναζήτηση Wikidata απέτυχε: ${e.message}" })
+                    wikidataResults.addView(TextView(this).apply {
+                        text = "Η αναζήτηση Wikidata απέτυχε: @{e.message}"
+                    })
                 }
             }
         }.start()
     }
+
+    private fun loadWikidataDetails(entry: WikidataEntry, block: LinearLayout) {
+        val loading = TextView(this).apply {
+            text = "Ανάκτηση στοιχείων και ελέγχου εικόνας..."
+            textSize = 13f
+        }
+        block.addView(loading)
+        Thread {
+            try {
+                val endpoint = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=@{entry.id}&props=labels%7Cdescriptions%7Cclaims%7Csitelinks%2Furls&languages=en%7Cel&languagefallback=1&format=json"
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
+                }
+                val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                connection.disconnect()
+                val entity = response.optJSONObject("entities")?.optJSONObject(entry.id)
+                    ?: throw IllegalStateException("Δεν επιστράφηκε η εγγραφή @{entry.id}")
+                val claims = entity.optJSONObject("claims") ?: JSONObject()
+                val countryId = claimEntityId(claims, "P17")
+                val typeId = claimEntityId(claims, "P31")
+                val currencyId = claimEntityId(claims, "P38")
+                val imageFile = claims.optJSONArray("P18")?.optJSONObject(0)
+                    ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                    ?.optString("value")?.takeIf { it.isNotBlank() }
+                var imageBitmap: android.graphics.Bitmap? = null
+                var imageDetails = "Δεν υπάρχει συνδεδεμένη εικόνα P18 στη Wikidata."
+                var imagePage = ""
+                if (imageFile != null) {
+                    val title = URLEncoder.encode("File:$imageFile", "UTF-8")
+                    val commonsUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$title&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640&format=json"
+                    val commonsConnection = (URL(commonsUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
+                    }
+                    val commonsJson = JSONObject(commonsConnection.inputStream.bufferedReader().use { it.readText() })
+                    commonsConnection.disconnect()
+                    val pages = commonsJson.optJSONObject("query")?.optJSONObject("pages")
+                    val pageKeys = pages?.keys()
+                    val page = if (pageKeys != null && pageKeys.hasNext()) pages.optJSONObject(pageKeys.next()) else null
+                    val info = page?.optJSONArray("imageinfo")?.optJSONObject(0)
+                    val meta = info?.optJSONObject("extmetadata")
+                    val license = meta?.let { metadataValue(it, "LicenseShortName") }.orEmpty()
+                    val licenseUrl = meta?.let { metadataValue(it, "LicenseUrl") }.orEmpty()
+                    imagePage = info?.optString("descriptionurl").orEmpty()
+                    if (info != null && license.isNotBlank() && licenseUrl.isNotBlank()) {
+                        val thumb = info.optString("thumburl", info.optString("url"))
+                        if (thumb.isNotBlank()) {
+                            val imageConnection = (URL(thumb).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 12000
+                                readTimeout = 15000
+                                setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5")
+                            }
+                            imageBitmap = imageConnection.inputStream.use { BitmapFactory.decodeStream(it) }
+                            imageConnection.disconnect()
+                        }
+                        val artist = meta?.let { metadataValue(it, "Artist") }.orEmpty()
+                        val credit = meta?.let { metadataValue(it, "Credit") }.orEmpty()
+                        val description = meta?.let { metadataValue(it, "ImageDescription") }.orEmpty()
+                        imageDetails = "Αρχείο: $imageFile\nΆδεια: $license\nΣύνδεσμος άδειας: $licenseUrl\nΔημιουργός: @{artist.ifBlank { "Δεν αναφέρεται" }}\nΠίστωση: @{credit.ifBlank { "Δεν αναφέρεται" }}\n$description\n\nΈλεγξε την πρωτότυπη σελίδα πριν από οποιαδήποτε επαναχρησιμοποίηση."
+                    } else {
+                        imageDetails = "Βρέθηκε αρχείο εικόνας ($imageFile), αλλά λείπουν πλήρη στοιχεία άδειας. Δεν εμφανίζεται ως εγκεκριμένη εικόνα αναφοράς."
+                    }
+                }
+                val summary = buildString {
+                    append("Wikidata ID: @{entry.id}\n")
+                    append("Χώρα (P17): @{countryId ?: "Δεν δηλώνεται"}\n")
+                    append("Κατηγορία (P31): @{typeId ?: "Δεν δηλώνεται"}\n")
+                    append("Νόμισμα (P38): @{currencyId ?: "Δεν δηλώνεται"}\n\n")
+                    append(imageDetails)
+                }
+                mainHandler.post {
+                    loading.text = summary
+                    loading.setTextIsSelectable(true)
+                    if (imageBitmap != null) {
+                        val preview = ImageView(this).apply {
+                            adjustViewBounds = true
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            setImageBitmap(imageBitmap)
+                        }
+                        block.addView(preview, block.indexOfChild(loading))
+                    }
+                    if (imagePage.isNotBlank()) {
+                        block.addView(Button(this).apply {
+                            text = "Άνοιγμα πρωτότυπης εικόνας και άδειας"
+                            setOnClickListener {
+                                startActivity(android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(imagePage)
+                                ))
+                            }
+                        })
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    loading.text = "Δεν ήταν δυνατή η ανάκτηση των αναλυτικών στοιχείων: @{e.message}"
+                }
+            }
+        }.start()
+    }
+
+    private fun claimEntityId(claims: JSONObject, property: String): String? =
+        claims.optJSONArray(property)?.optJSONObject(0)
+            ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+            ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q[0-9]+")) }
+
+    private fun metadataValue(metadata: JSONObject, key: String): String =
+        cleanMetadata(metadata.optJSONObject(key)?.optString("value").orEmpty())
 
     private fun storedCount() = VisualMatcher.count(this)
 
