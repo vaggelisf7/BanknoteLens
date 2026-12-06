@@ -133,12 +133,16 @@ class MainActivity : Activity() {
             try {
                 cameraProvider.unbindAll()
 
-                cameraProvider.bindToLifecycle(
-                    this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    imageCapture
-                )
+                val useCaseGroup = androidx.camera.core.UseCaseGroup.Builder()
+    .addUseCase(preview)
+    .addUseCase(imageCapture)
+    .build()
+
+cameraProvider.bindToLifecycle(
+    this,
+    CameraSelector.DEFAULT_BACK_CAMERA,
+    useCaseGroup
+)
 
             } catch (e: Exception) {
                 resultText.text = "Σφάλμα εκκίνησης κάμερας: ${e.message}"
