@@ -31,4 +31,4 @@ Wikidata text and P18 images enrich the candidate information shown to the user.
 
 ## Catalogue format
 
-New catalogue records should follow [banknote.schema.v1.json](../catalog/banknote.schema.v1.json). Pick catalogue numbers remain null unless independently verified. Do not infer authenticity, grade, or collector value from a photograph.
+New catalogue records should follow [banknote.schema.json](../catalog/banknote.schema.v1.json). Pick catalogue numbers remain null unless independently verified. Do not infer authenticity, grade, or collector value from a photograph.
