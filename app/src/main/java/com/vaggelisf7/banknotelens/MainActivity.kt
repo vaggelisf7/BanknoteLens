@@ -579,11 +579,11 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     loading.text = summary
                     loading.setTextIsSelectable(true)
-                    if (imageBitmap != null) {
+                    imageBitmap?.let { bitmap ->
                         val preview = ImageView(this).apply {
                             adjustViewBounds = true
                             scaleType = ImageView.ScaleType.FIT_CENTER
-                            setImageBitmap(imageBitmap)
+                            setImageBitmap(bitmap)
                         }
                         block.addView(preview, block.indexOfChild(loading))
                     }
