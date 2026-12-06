@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
         }
         nameInput = EditText(this).apply {
             hint = "Ονομασία δείγματος (π.χ. 10 ευρώ, εμπρός)"
-            singleLine = true
+            isSingleLine = true
             textSize = 14f
         }
         saveButton = Button(this).apply {
@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         resultText.text = if (best.distance <= 0.22f) {
-            "ΠΙΘΑΝΗ ΟΠΤΙΚΗ ΑΝΤΙΣΤΟΙΧΙΑ\n${best.label}\nΟμοιότητα: ${((1f - best.distance).coerceIn(0f, 1f) * 100).toInt()}%\n\nΗ ένδειξη είναι πειραματική και δεν πιστοποιεί γνησιότητα ή αξία."
+            "ΠΙΘΑΝΗ ΟΠΤΙΚΗ ΑΝΤΙΣΤΟΙΧΙΑ\n${best.label}\nΠειραματική ένδειξη ομοιότητας: ${((1f - best.distance).coerceIn(0f, 1f) * 100).toInt()}%\n\nΗ ένδειξη δεν πιστοποιεί ταυτότητα, γνησιότητα ή αξία."
         } else {
             "Δεν βρέθηκε αρκετά κοντινό δείγμα.\nΠλησιέστερο: ${best.label}\nΗ φωτογραφία δεν ταυτοποιήθηκε με ασφάλεια."
         }
@@ -234,11 +234,6 @@ class MainActivity : AppCompatActivity() {
     private fun updateStoredSampleButtons() {
         val count = storedCount()
         matchButton.isEnabled = count > 0 && lastDescriptor != null
-        subtitleTextUpdate(count)
-    }
-
-    private fun subtitleTextUpdate(count: Int) {
-        // Keep the number of local reference samples visible in the result area.
         if (count > 0 && lastDescriptor == null) {
             resultText.text = "Αποθηκευμένα προσωπικά δείγματα: $count. Φωτογράφισε ένα χαρτονόμισμα για σύγκριση."
         }
