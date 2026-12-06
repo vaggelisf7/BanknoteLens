@@ -2,13 +2,14 @@
 package com.vaggelisf7.banknotelens
 
 import android.Manifest
-import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -24,7 +25,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
 
     private lateinit var previewView: PreviewView
     private lateinit var resultText: TextView
@@ -46,7 +47,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = "BANKNOTE LENS"
             textSize = 25f
-            gravity = android.view.Gravity.CENTER
+            gravity = Gravity.CENTER
             setPadding(0, 15, 0, 20)
         }
 
@@ -56,7 +57,9 @@ class MainActivity : Activity() {
 
         val captureButton = Button(this).apply {
             text = "ΦΩΤΟΓΡΑΦΙΣΗ ΧΑΡΤΟΝΟΜΙΣΜΑΤΟΣ"
-            setOnClickListener { takePhoto() }
+            setOnClickListener {
+                takePhoto()
+            }
         }
 
         resultText = TextView(this).apply {
@@ -66,6 +69,7 @@ class MainActivity : Activity() {
         }
 
         layout.addView(title)
+
         layout.addView(
             previewView,
             LinearLayout.LayoutParams(
@@ -74,6 +78,7 @@ class MainActivity : Activity() {
                 1f
             )
         )
+
         layout.addView(captureButton)
         layout.addView(resultText)
 
@@ -102,7 +107,11 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
 
         if (requestCode == cameraPermission &&
             grantResults.isNotEmpty() &&
@@ -115,14 +124,19 @@ class MainActivity : Activity() {
     }
 
     private fun startCamera() {
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+
+        val cameraProviderFuture =
+            ProcessCameraProvider.getInstance(this)
 
         cameraProviderFuture.addListener({
+
             val cameraProvider = cameraProviderFuture.get()
 
-            val preview = Preview.Builder().build().also {
-                it.setSurfaceProvider(previewView.surfaceProvider)
-            }
+            val preview = Preview.Builder()
+                .build()
+                .also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
 
             imageCapture = ImageCapture.Builder()
                 .setCaptureMode(
@@ -131,27 +145,28 @@ class MainActivity : Activity() {
                 .build()
 
             try {
+
                 cameraProvider.unbindAll()
 
-                val useCaseGroup = androidx.camera.core.UseCaseGroup.Builder()
-    .addUseCase(preview)
-    .addUseCase(imageCapture)
-    .build()
-
-cameraProvider.bindToLifecycle(
-    this,
-    CameraSelector.DEFAULT_BACK_CAMERA,
-    useCaseGroup
-)
+                cameraProvider.bindToLifecycle(
+                    this,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    imageCapture
+                )
 
             } catch (e: Exception) {
-                resultText.text = "Σφάλμα εκκίνησης κάμερας: ${e.message}"
+
+                resultText.text =
+                    "Σφάλμα εκκίνησης κάμερας: ${e.message}"
+
             }
 
         }, ContextCompat.getMainExecutor(this))
     }
 
     private fun takePhoto() {
+
         if (!::imageCapture.isInitialized) {
             resultText.text = "Η κάμερα δεν είναι ακόμη έτοιμη."
             return
@@ -164,6 +179,7 @@ cameraProvider.bindToLifecycle(
             object : ImageCapture.OnImageCapturedCallback() {
 
                 override fun onCaptureSuccess(imageProxy: ImageProxy) {
+
                     val mediaImage = imageProxy.image
 
                     if (mediaImage == null) {
@@ -181,30 +197,41 @@ cameraProvider.bindToLifecycle(
                     )
 
                     recognizer.process(image)
+
                         .addOnSuccessListener { visionText ->
+
                             val recognized = visionText.text
 
                             runOnUiThread {
-                                resultText.text = if (recognized.isBlank()) {
-                                    "Δεν εντοπίστηκε κείμενο. Δοκίμασε ξανά με καλύτερο φωτισμό."
-                                } else {
-                                    "ΚΕΙΜΕΝΟ ΠΟΥ ΑΝΑΓΝΩΡΙΣΤΗΚΕ:\n\n$recognized"
-                                }
+
+                                resultText.text =
+                                    if (recognized.isBlank()) {
+                                        "Δεν εντοπίστηκε κείμενο. Δοκίμασε ξανά με καλύτερο φωτισμό."
+                                    } else {
+                                        "ΚΕΙΜΕΝΟ ΠΟΥ ΑΝΑΓΝΩΡΙΣΤΗΚΕ:\n\n$recognized"
+                                    }
                             }
                         }
+
                         .addOnFailureListener { error ->
+
                             runOnUiThread {
                                 resultText.text =
                                     "Σφάλμα OCR: ${error.message}"
                             }
                         }
+
                         .addOnCompleteListener {
+
                             imageProxy.close()
                             recognizer.close()
                         }
                 }
 
-                override fun onError(exception: ImageCaptureException) {
+                override fun onError(
+                    exception: ImageCaptureException
+                ) {
+
                     runOnUiThread {
                         resultText.text =
                             "Αποτυχία φωτογράφισης: ${exception.message}"
@@ -216,6 +243,7 @@ cameraProvider.bindToLifecycle(
 
     override fun onDestroy() {
         super.onDestroy()
+
         if (::cameraExecutor.isInitialized) {
             cameraExecutor.shutdown()
         }
