@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Build
 import android.text.Html
 import android.view.Gravity
 import android.view.ViewGroup
@@ -364,7 +365,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cleanMetadata(value: String): String =
-        Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim().take(350)
+        (if (Build.VERSION.SDK_INT >= 24) Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY) else Html.fromHtml(value)).toString().trim().take(350)
 
     private data class CommonsEntry(
         val title: String, val thumbnail: String, val pageUrl: String,
