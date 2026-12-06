@@ -1,4 +1,3 @@
-
 package com.vaggelisf7.banknotelens
 
 import android.Manifest
@@ -19,8 +18,14 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -172,7 +177,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        resultText.text = "Λήψη φωτογραφίας..."
+        resultText.text = "Ανάγνωση κειμένου σε πολλές γραφές..."
 
         imageCapture.takePicture(
             cameraExecutor,
@@ -184,6 +189,9 @@ class MainActivity : AppCompatActivity() {
 
                     if (mediaImage == null) {
                         imageProxy.close()
+                        runOnUiThread {
+                            resultText.text = "Δεν ήταν δυνατή η ανάγνωση της φωτογραφίας."
+                        }
                         return
                     }
 
@@ -192,39 +200,68 @@ class MainActivity : AppCompatActivity() {
                         imageProxy.imageInfo.rotationDegrees
                     )
 
-                    val recognizer = TextRecognition.getClient(
-                        TextRecognizerOptions.DEFAULT_OPTIONS
+                    val recognizers = listOf(
+                        TextRecognition.getClient(
+                            TextRecognizerOptions.DEFAULT_OPTIONS
+                        ),
+                        TextRecognition.getClient(
+                            ChineseTextRecognizerOptions.Builder().build()
+                        ),
+                        TextRecognition.getClient(
+                            DevanagariTextRecognizerOptions.Builder().build()
+                        ),
+                        TextRecognition.getClient(
+                            JapaneseTextRecognizerOptions.Builder().build()
+                        ),
+                        TextRecognition.getClient(
+                            KoreanTextRecognizerOptions.Builder().build()
+                        )
                     )
 
-                    recognizer.process(image)
+                    val scriptNames = listOf(
+                        "Λατινικό αλφάβητο",
+                        "Κινεζική γραφή",
+                        "Ντεβαναγκάρι (π.χ. Χίντι)",
+                        "Ιαπωνική γραφή",
+                        "Κορεατική γραφή"
+                    )
 
-                        .addOnSuccessListener { visionText ->
+                    val tasks = recognizers.map { recognizer ->
+                        recognizer.process(image)
+                    }
 
-                            val recognized = visionText.text
+                    Tasks.whenAllSuccess<Text>(tasks)
+                        .addOnSuccessListener { results ->
+
+                            val sections = results.mapIndexedNotNull { index, visionText ->
+                                val recognized = visionText.text.trim()
+
+                                if (recognized.isBlank()) {
+                                    null
+                                } else {
+                                    "${scriptNames[index]}:\n${recognized}"
+                                }
+                            }
 
                             runOnUiThread {
-
                                 resultText.text =
-                                    if (recognized.isBlank()) {
-                                        "Δεν εντοπίστηκε κείμενο. Δοκίμασε ξανά με καλύτερο φωτισμό."
+                                    if (sections.isEmpty()) {
+                                        "Δεν εντοπίστηκε κείμενο. Δοκίμασε ξανά με καλύτερο φωτισμό και χωρίς αντανακλάσεις."
                                     } else {
-                                        "ΚΕΙΜΕΝΟ ΠΟΥ ΑΝΑΓΝΩΡΙΣΤΗΚΕ:\n\n$recognized"
+                                        "ΚΕΙΜΕΝΟ ΠΟΥ ΑΝΑΓΝΩΡΙΣΤΗΚΕ:\n\n" +
+                                            sections.joinToString("\n\n")
                                     }
                             }
                         }
-
                         .addOnFailureListener { error ->
-
                             runOnUiThread {
                                 resultText.text =
-                                    "Σφάλμα OCR: ${error.message}"
+                                    "Σφάλμα αναγνώρισης: ${error.message}"
                             }
                         }
-
                         .addOnCompleteListener {
-
+                            recognizers.forEach { it.close() }
                             imageProxy.close()
-                            recognizer.close()
                         }
                 }
 
