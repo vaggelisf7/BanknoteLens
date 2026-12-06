@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nameInput: EditText
     private lateinit var catalogQuery: EditText
     private lateinit var catalogResults: LinearLayout
+    private lateinit var wikidataResults: LinearLayout
     private lateinit var saveButton: Button
     private lateinit var matchButton: Button
     private lateinit var imageCapture: ImageCapture
@@ -142,6 +143,22 @@ class MainActivity : AppCompatActivity() {
         content.addView(catalogQuery)
         content.addView(catalogButton)
         content.addView(catalogResults)
+        content.addView(TextView(this).apply {
+            text = "WIKIDATA – ΣΤΟΙΧΕΙΑ ΕΚΔΟΣΕΩΝ ΚΑΙ ΝΟΜΙΣΜΑΤΩΝ"
+            textSize = 18f
+            setPadding(0, 18, 0, 4)
+        })
+        content.addView(TextView(this).apply {
+            text = "Δεύτερη ανεξάρτητη πηγή για αναζήτηση εγγραφών, εκδοτών, χωρών και νομισμάτων. Τα στοιχεία εξαρτώνται από την πληρότητα της Wikidata."
+            textSize = 13f
+        })
+        val wikidataButton = Button(this).apply {
+            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            setOnClickListener { searchWikidata() }
+        }
+        wikidataResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(wikidataButton)
+        content.addView(wikidataResults)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -395,6 +412,78 @@ class MainActivity : AppCompatActivity() {
                 connection.disconnect()
                 if (bitmap != null) mainHandler.post { image.setImageBitmap(bitmap) }
             } catch (_: Exception) { }
+        }.start()
+    }
+
+
+    private fun searchWikidata() {
+        val term = catalogQuery.text.toString().trim()
+        if (term.isBlank()) {
+            catalogQuery.error = "Γράψε χώρα, νόμισμα ή ονομαστική αξία"
+            return
+        }
+        wikidataResults.removeAllViews()
+        wikidataResults.addView(TextView(this).apply { text = "Αναζήτηση στη Wikidata..." })
+        Thread {
+            try {
+                val encoded = URLEncoder.encode("$term banknote", "UTF-8")
+                val endpoint = "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&uselang=en&format=json&limit=8"
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4 (educational banknote reference app)")
+                }
+                val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                connection.disconnect()
+                val results = json.optJSONArray("search")
+                val records = mutableListOf<Triple<String, String, String>>()
+                if (results != null) {
+                    for (i in 0 until results.length()) {
+                        val item = results.optJSONObject(i) ?: continue
+                        records.add(Triple(item.optString("label"), item.optString("description"), item.optString("url")))
+                    }
+                }
+                mainHandler.post {
+                    wikidataResults.removeAllViews()
+                    if (records.isEmpty()) {
+                        wikidataResults.addView(TextView(this).apply { text = "Δεν βρέθηκαν εγγραφές. Δοκίμασε τον όρο στα αγγλικά." })
+                    } else {
+                        wikidataResults.addView(TextView(this).apply {
+                            text = "Εγγραφές Wikidata: ${records.size}. Η αντιστοίχιση είναι κειμενική και χρειάζεται έλεγχο."
+                            textSize = 13f
+                        })
+                        records.forEach { (label, description, pageUrl) ->
+                            val block = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(8, 8, 8, 12)
+                            }
+                            block.addView(TextView(this).apply {
+                                text = label
+                                textSize = 16f
+                            })
+                            block.addView(TextView(this).apply {
+                                text = description.ifBlank { "Δεν υπάρχει περιγραφή." }
+                                textSize = 13f
+                            })
+                            block.addView(Button(this).apply {
+                                text = "Άνοιγμα εγγραφής Wikidata"
+                                setOnClickListener {
+                                    if (pageUrl.isNotBlank()) startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pageUrl))
+                                    )
+                                }
+                            })
+                            wikidataResults.addView(block)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    wikidataResults.removeAllViews()
+                    wikidataResults.addView(TextView(this).apply { text = "Η αναζήτηση Wikidata απέτυχε: ${e.message}" })
+                }
+            }
         }.start()
     }
 
