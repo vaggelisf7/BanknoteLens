@@ -2,6 +2,12 @@ name: BankNote-Net Android feasibility check
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'tools/banknote_net_poc.py'
+      - '.github/workflows/banknote-net-poc.yml'
 
 permissions:
   contents: read
