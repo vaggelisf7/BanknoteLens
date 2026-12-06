@@ -42,7 +42,7 @@ OCR may later contribute denomination, issuer, serial-prefix, or date clues, but
 ### 3. Initial research dataset
 
 Investigate Microsoft's BankNote-Net as a starting point:
-- The published dataset contains 24,826 image embeddings, 17 currencies, and 112 denominations.
+- The repository overview reports 24,816 image embeddings, 17 currencies, and 112 denominations. Its data-structure section inconsistently reports a 24,826 × 258 table; the exact row count must be checked against the downloadable dataset before production use.
 - The repository describes 256-dimensional embeddings and provides data under CDLA-Permissive-2.0.
 - It is a useful baseline for modern banknotes and robust capture conditions, but it does not cover the worldwide historical scope of this project.
 - Review the repository's current licence and model-loading/security instructions before redistributing or integrating any model files. Do not treat the embeddings as reconstructable banknote images.
