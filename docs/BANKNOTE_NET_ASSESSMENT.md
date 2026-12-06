@@ -15,11 +15,27 @@ This note records what has been verified before Banknote Lens integrates any par
 - The README specifies 224 × 224 square input images for its custom-image example.
 - The dataset is stated to be available under CDLA-Permissive-2.0. The repository source code has an MIT license. The exact redistribution/use scope for the pretrained model weights must be checked separately before copying those weights into Banknote Lens or distributing a converted model.
 
-## Android compatibility: not yet proven
+## Conversion proof-of-concept: passed (2026-12-06)
+
+An isolated GitHub Actions job successfully completed a float32 TensorFlow Lite conversion using the pinned upstream encoder.
+
+- Workflow run: https://github.com/vaggelisf7/BanknoteLens/actions/runs/47698933052
+- Upstream source commit: `57a6bf549879d6c6f700b6ba26724c957f770c5d`
+- SHA-256 verification: passed; actual digest matched the reviewed digest exactly.
+- Upstream security validation: passed using the pinned upstream security module and trusted-model manifest.
+- Runtime used for conversion: TensorFlow CPU 2.15.1.
+- Input/output: `(1, 224, 224, 3)` to `(1, 256)`.
+- TensorFlow Lite conversion: passed; float32 model size 16,542,300 bytes (about 15.8 MiB).
+- Numerical smoke test: maximum absolute error 6.68e-6, mean absolute error 1.09e-6, cosine similarity approximately 1.0.
+- The converted model and source weights were kept only in the ephemeral CI runner. Only a small JSON report was retained as an artifact; no model weights were committed or distributed.
+
+**Important limitation:** the parity check used a deterministic synthetic input tensor. It proves that this model can be converted and that the converted graph closely matches the Keras graph for that smoke test. It does not measure recognition accuracy on real banknote photographs, prove Android-device inference, or establish model-weight redistribution rights.
+
+## Android compatibility: partially proven; device inference remains untested
 
 The upstream encoder is an HDF5/Keras model, not an Android model package. Android cannot load the `.h5` file directly as a TensorFlow Lite model.
 
-A separate, controlled conversion experiment is required:
+The isolated conversion experiment has passed. Remaining Android validation work is:
 1. Download the exact upstream encoder from the official repository.
 2. Verify its SHA-256 against the upstream `src/trusted_models.json` entry before parsing or loading it:
    `dac0226b785ec22ae3b198a386b0f5842affdf9e18ab49cd4de31cbf8cb28477`.
