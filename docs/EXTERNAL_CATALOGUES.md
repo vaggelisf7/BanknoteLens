@@ -41,3 +41,11 @@ The upstream dataset is described as CDLA-Permissive-2.0, but redistribution rig
 2. Build an internal catalogue index containing only metadata and image references whose reuse rights have been checked.
 3. Improve on-device visual recognition and validate it with a legally usable set of front/back photographs.
 4. Only then enable automatic ranked identification. Until then, Commons results are research references, not recognition answers.
+
+### Wikidata
+The Android app also offers a text search against the public Wikidata entity search endpoint. It displays the entity label, description and source record URL. This is a discovery aid only: entity search relevance is not proof of a banknote match, and coverage/metadata quality varies by record. The app does not download a full Wikidata dump or create a mirror of the database.
+
+API documentation:
+- https://www.wikidata.org/w/api.php?action=help&modules=wbsearchentities
+- https://www.wikidata.org/wiki/Wikidata:Data_access
+
