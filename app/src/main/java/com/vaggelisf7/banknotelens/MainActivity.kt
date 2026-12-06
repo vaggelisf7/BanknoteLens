@@ -2,13 +2,18 @@ package com.vaggelisf7.banknotelens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.text.Html
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -28,6 +33,10 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -36,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var resultText: TextView
     private lateinit var nameInput: EditText
+    private lateinit var catalogQuery: EditText
+    private lateinit var catalogResults: LinearLayout
     private lateinit var saveButton: Button
     private lateinit var matchButton: Button
     private lateinit var imageCapture: ImageCapture
@@ -43,16 +54,16 @@ class MainActivity : AppCompatActivity() {
 
     private var lastDescriptor: FloatArray? = null
     private val cameraPermission = 100
+    private val mainHandler by lazy { android.os.Handler(mainLooper) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cameraExecutor = Executors.newSingleThreadExecutor()
 
-        val layout = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 10, 16, 10)
+            setPadding(16, 10, 16, 18)
         }
-
         val title = TextView(this).apply {
             text = "BANKNOTE LENS"
             textSize = 24f
@@ -60,7 +71,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 8, 0, 8)
         }
         val subtitle = TextView(this).apply {
-            text = "Οπτική σύγκριση χαρτονομισμάτων • λειτουργία χωρίς χρέωση"
+            text = "Οπτική σύγκριση χαρτονομισμάτων • χωρίς συνδρομή"
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 8)
@@ -83,33 +94,72 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { saveReference() }
         }
         matchButton = Button(this).apply {
-            text = "3. ΑΝΑΓΝΩΡΙΣΗ ΑΠΟ ΤΑ ΔΕΙΓΜΑΤΑ ΜΟΥ"
+            text = "3. ΣΥΓΚΡΙΣΗ ΜΕ ΤΑ ΔΕΙΓΜΑΤΑ ΜΟΥ"
             isEnabled = false
             setOnClickListener { identifyReference() }
         }
         resultText = TextView(this).apply {
-            text = "Φωτογράφισε ένα χαρτονόμισμα. Μπορείς να αποθηκεύσεις γνωστά δείγματα και να τα αναγνωρίζεις οπτικά σε επόμενες φωτογραφίες."
+            text = "Φωτογράφισε ένα χαρτονόμισμα. Μπορείς να αποθηκεύσεις γνωστά δείγματα και να τα συγκρίνεις με επόμενες φωτογραφίες."
             textSize = 14f
-            setPadding(4, 8, 4, 8)
+            setTextIsSelectable(true)
+            setPadding(4, 8, 4, 12)
         }
 
-        layout.addView(title)
-        layout.addView(subtitle)
-        layout.addView(previewView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        val catalogTitle = TextView(this).apply {
+            text = "ΕΞΩΤΕΡΙΚΟΣ ΚΑΤΑΛΟΓΟΣ – WIKIMEDIA COMMONS"
+            textSize = 18f
+            setPadding(0, 18, 0, 4)
+        }
+        val catalogInfo = TextView(this).apply {
+            text = "Αναζήτησε εικόνες χαρτονομισμάτων από το δημόσιο αποθετήριο Wikimedia Commons. Εμφανίζονται μόνο αποτελέσματα με δηλωμένα στοιχεία άδειας. Η αναζήτηση βοηθά στην έρευνα, δεν ταυτοποιεί αυτόματα τη φωτογραφία."
+            textSize = 13f
+        }
+        catalogQuery = EditText(this).apply {
+            hint = "π.χ. Greek drachma banknote ή 100 euro"
+            setSingleLine(true)
+            textSize = 14f
+        }
+        val catalogButton = Button(this).apply {
+            text = "4. ΑΝΑΖΗΤΗΣΗ ΣΤΟΝ ΕΞΩΤΕΡΙΚΟ ΚΑΤΑΛΟΓΟ"
+            setOnClickListener { searchCommons() }
+        }
+        catalogResults = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        content.addView(title)
+        content.addView(subtitle)
+        content.addView(previewView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
         ))
-        layout.addView(captureButton)
-        layout.addView(nameInput)
-        layout.addView(saveButton)
-        layout.addView(matchButton)
-        layout.addView(resultText)
-        setContentView(layout)
+        content.addView(captureButton)
+        content.addView(nameInput)
+        content.addView(saveButton)
+        content.addView(matchButton)
+        content.addView(resultText)
+        content.addView(catalogTitle)
+        content.addView(catalogInfo)
+        content.addView(catalogQuery)
+        content.addView(catalogButton)
+        content.addView(catalogResults)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = ScrollView.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(content, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        setContentView(scroll)
 
         updateStoredSampleButtons()
         if (hasCameraPermission()) startCamera() else ActivityCompat.requestPermissions(
             this, arrayOf(Manifest.permission.CAMERA), cameraPermission
         )
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun hasCameraPermission() = ContextCompat.checkSelfPermission(
         this, Manifest.permission.CAMERA
@@ -227,6 +277,125 @@ class MainActivity : AppCompatActivity() {
         } else {
             "Δεν βρέθηκε αρκετά κοντινό δείγμα.\nΠλησιέστερο: ${best.label}\nΗ φωτογραφία δεν ταυτοποιήθηκε με ασφάλεια."
         }
+    }
+
+    private fun searchCommons() {
+        val term = catalogQuery.text.toString().trim()
+        if (term.isBlank()) {
+            catalogQuery.error = "Γράψε χώρα, νόμισμα ή ονομαστική αξία"
+            return
+        }
+        catalogResults.removeAllViews()
+        catalogResults.addView(TextView(this).apply { text = "Αναζήτηση στο Wikimedia Commons..." })
+        Thread {
+            try {
+                val encoded = URLEncoder.encode("banknote $term", "UTF-8")
+                val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=420&iiextmetadatafilter=LicenseShortName%7CArtist%7CCredit%7CLicenseUrl%7CImageDescription&format=json"
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4 (educational banknote reference app)")
+                }
+                val json = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
+                val entries = mutableListOf<CommonsEntry>()
+                if (pages != null) {
+                    val keys = pages.keys()
+                    while (keys.hasNext()) {
+                        val page = pages.optJSONObject(keys.next()) ?: continue
+                        val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+                        val meta = info.optJSONObject("extmetadata") ?: continue
+                        val license = meta.optJSONObject("LicenseShortName")?.optString("value", "")?.trim().orEmpty()
+                        val licenseUrl = meta.optJSONObject("LicenseUrl")?.optString("value", "")?.trim().orEmpty()
+                        if (license.isBlank() || licenseUrl.isBlank()) continue
+                        entries.add(CommonsEntry(
+                            page.optString("title"),
+                            info.optString("thumburl", info.optString("url")),
+                            info.optString("descriptionurl"),
+                            license,
+                            cleanMetadata(meta.optJSONObject("Artist")?.optString("value", "") ?: ""),
+                            cleanMetadata(meta.optJSONObject("Credit")?.optString("value", "") ?: ""),
+                            cleanMetadata(meta.optJSONObject("ImageDescription")?.optString("value", "") ?: "")
+                        ))
+                    }
+                }
+                mainHandler.post {
+                    catalogResults.removeAllViews()
+                    if (entries.isEmpty()) {
+                        catalogResults.addView(TextView(this).apply {
+                            text = "Δεν βρέθηκαν εικόνες με συμπληρωμένα στοιχεία άδειας. Δοκίμασε διαφορετική γραφή ή όνομα νομίσματος."
+                        })
+                    } else {
+                        catalogResults.addView(TextView(this).apply {
+                            text = "Βρέθηκαν ${entries.size} αποτελέσματα με δηλωμένη άδεια. Έλεγξε πάντα τους όρους στην αρχική σελίδα."
+                            textSize = 13f
+                        })
+                        entries.forEach { addCommonsCard(it) }
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    catalogResults.removeAllViews()
+                    catalogResults.addView(TextView(this).apply {
+                        text = "Η αναζήτηση απέτυχε: ${e.message}\nΈλεγξε τη σύνδεση στο διαδίκτυο και δοκίμασε ξανά."
+                    })
+                }
+            }
+        }.start()
+    }
+
+    private fun cleanMetadata(value: String): String =
+        Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim().take(350)
+
+    private data class CommonsEntry(
+        val title: String, val thumbnail: String, val pageUrl: String,
+        val license: String, val artist: String, val credit: String, val description: String
+    )
+
+    private fun addCommonsCard(entry: CommonsEntry) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(10, 10, 10, 14)
+        }
+        val heading = TextView(this).apply {
+            text = entry.title.removePrefix("File:")
+            textSize = 16f
+        }
+        card.addView(heading)
+        val image = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
+        }
+        card.addView(image)
+        card.addView(TextView(this).apply {
+            text = "Άδεια: ${entry.license}\nΔημιουργός: ${entry.artist.ifBlank { "Δεν αναφέρεται" }}\nΠηγή/πίστωση: ${entry.credit.ifBlank { "Δεν αναφέρεται" }}\n${entry.description}"
+            textSize = 13f
+            setTextIsSelectable(true)
+        })
+        card.addView(Button(this).apply {
+            text = "Άνοιγμα πρωτότυπης σελίδας και όρων"
+            setOnClickListener {
+                if (entry.pageUrl.isNotBlank()) {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(entry.pageUrl)))
+                }
+            }
+        })
+        catalogResults.addView(card)
+        Thread {
+            try {
+                val connection = (URL(entry.thumbnail).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12000
+                    readTimeout = 15000
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4")
+                }
+                val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                if (bitmap != null) mainHandler.post { image.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }.start()
     }
 
     private fun storedCount() = VisualMatcher.count(this)
