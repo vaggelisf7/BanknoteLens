@@ -21,8 +21,8 @@ android {
         applicationId = "com.vaggelisf7.banknotelens"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.2"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 }
 
