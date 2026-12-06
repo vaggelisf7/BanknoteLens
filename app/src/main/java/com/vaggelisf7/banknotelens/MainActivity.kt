@@ -544,7 +544,7 @@ class MainActivity : AppCompatActivity() {
                     commonsConnection.disconnect()
                     val pages = commonsJson.optJSONObject("query")?.optJSONObject("pages")
                     val pageKeys = pages?.keys()
-                    val page = if (pageKeys != null && pageKeys.hasNext()) pages.optJSONObject(pageKeys.next()) else null
+                    val page = if (pages != null && pageKeys != null && pageKeys.hasNext()) pages.optJSONObject(pageKeys.next()) else null
                     val info = page?.optJSONArray("imageinfo")?.optJSONObject(0)
                     val meta = info?.optJSONObject("extmetadata")
                     val license = meta?.let { metadataValue(it, "LicenseShortName") }.orEmpty()
