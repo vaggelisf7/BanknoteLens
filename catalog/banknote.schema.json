@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaggelisf7.github.io/BanknoteLens/catalog/banknote.schema.json",
+  "title": "Banknote Lens catalogue record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "banknote_id",
+    "side",
+    "issuer",
+    "currency",
+    "denomination",
+    "image",
+    "provenance"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "banknote_id": {
+      "type": "string",
+      "description": "Shared identifier linking front/back images and variants of the same banknote issue."
+    },
+    "variant_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "side": {
+      "enum": [
+        "front",
+        "back",
+        "unknown"
+      ]
+    },
+    "country": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "historical_entity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "issuer": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "iso_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "denomination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "display"
+      ],
+      "properties": {
+        "display": {
+          "type": "string"
+        },
+        "numeric_value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "year_end": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "series": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "circulating",
+            "withdrawn",
+            "historical",
+            "specimen",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "catalogue_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "catalogue"
+        ],
+        "properties": {
+          "catalogue": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "descriptor_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "descriptor_file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "descriptor_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_width": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "image_height": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_url",
+        "licence"
+      ],
+      "properties": {
+        "source_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "thumbnail_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        },
+        "licence": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "redistribution_allowed": {
+          "type": "boolean"
+        },
+        "retrieved_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metadata_source"
+      ],
+      "properties": {
+        "metadata_source": {
+          "type": "string",
+          "format": "uri"
+        },
+        "metadata_verified": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}
