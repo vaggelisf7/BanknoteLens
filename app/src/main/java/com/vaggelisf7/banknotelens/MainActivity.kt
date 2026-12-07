@@ -51,10 +51,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var wikidataResults: LinearLayout
     private lateinit var saveButton: Button
     private lateinit var matchButton: Button
+    private lateinit var banknoteIndexButton: Button
     private lateinit var imageCapture: ImageCapture
     private lateinit var cameraExecutor: ExecutorService
 
     private var lastDescriptor: FloatArray? = null
+    private var lastOcrText: String = ""
     private val cameraPermission = 100
     private val mainHandler by lazy { android.os.Handler(mainLooper) }
 
@@ -122,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
         }
         val catalogButton = Button(this).apply {
-            text = "4. ΑΝΑΖΗΤΗΣΗ ΣΤΟΝ ΕΞΩΤΕΡΙΚΟ ΚΑΤΑΛΟΓΟ"
+            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΟΝ ΕΞΩΤΕΡΙΚΟ ΚΑΤΑΛΟΓΟ"
             setOnClickListener { searchCommons() }
         }
         catalogResults = LinearLayout(this).apply {
@@ -139,6 +141,12 @@ class MainActivity : AppCompatActivity() {
         content.addView(saveButton)
         content.addView(matchButton)
         content.addView(resultText)
+        banknoteIndexButton = Button(this).apply {
+            text = "4. ΑΝΑΖΗΤΗΣΗ OCR ΣΤΟ BANKNOTE INDEX"
+            isEnabled = false
+            setOnClickListener { searchBanknoteIndex() }
+        }
+        content.addView(banknoteIndexButton)
         content.addView(catalogTitle)
         content.addView(catalogInfo)
         content.addView(catalogQuery)
@@ -154,7 +162,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
         })
         val wikidataButton = Button(this).apply {
-            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            text = "6. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
             setOnClickListener { searchWikidata() }
         }
         wikidataResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -216,6 +224,8 @@ class MainActivity : AppCompatActivity() {
             resultText.text = "Η κάμερα δεν είναι ακόμη έτοιμη."
             return
         }
+        lastOcrText = ""
+        banknoteIndexButton.isEnabled = false
         resultText.text = "Επεξεργασία φωτογραφίας..."
         imageCapture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(proxy: ImageProxy) {
@@ -242,7 +252,13 @@ class MainActivity : AppCompatActivity() {
                         val found = results.mapIndexedNotNull { i, t ->
                             t.text.trim().takeIf { it.isNotBlank() }?.let { "${labels[i]}: $it" }
                         }
+                        val searchText = results.map { it.text.trim() }
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .joinToString("\n")
                         runOnUiThread {
+                            lastOcrText = searchText
+                            banknoteIndexButton.isEnabled = searchText.isNotBlank()
                             saveButton.isEnabled = true
                             matchButton.isEnabled = storedCount() > 0
                             val ocr = if (found.isEmpty()) "Δεν εντοπίστηκε αναγνώσιμο κείμενο." else
@@ -253,6 +269,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     .addOnFailureListener { error ->
                         runOnUiThread {
+                            lastOcrText = ""
+                            banknoteIndexButton.isEnabled = false
                             saveButton.isEnabled = true
                             matchButton.isEnabled = storedCount() > 0
                             resultText.text = "Η οπτική αποτύπωση ολοκληρώθηκε. Το OCR απέτυχε: ${error.message}"
@@ -268,6 +286,30 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { resultText.text = "Αποτυχία φωτογράφισης: ${exception.message}" }
             }
         })
+    }
+
+    private fun searchBanknoteIndex() {
+        val query = lastOcrText.trim()
+        if (query.isBlank()) {
+            resultText.text = "Δεν υπάρχει αναγνωρισμένο κείμενο για αναζήτηση."
+            banknoteIndexButton.isEnabled = false
+            return
+        }
+
+        try {
+            val encodedQuery = URLEncoder.encode(query, "UTF-8")
+            val searchUrl = "https://banknoteindex.com/search.mhtml" +
+                "?linktype=ReSearchBasic" +
+                "&SearchText=$encodedQuery" +
+                "&start_search=Search"
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(searchUrl)
+            )
+            startActivity(intent)
+        } catch (e: Exception) {
+            resultText.text = "Δεν ήταν δυνατό να ανοίξει η αναζήτηση: ${e.message}"
+        }
     }
 
     private fun saveReference() {
