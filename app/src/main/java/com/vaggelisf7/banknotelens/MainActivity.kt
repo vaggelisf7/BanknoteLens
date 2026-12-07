@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
         }
         val catalogButton = Button(this).apply {
-            text = "4. ΑΝΑΖΗΤΗΣΗ ΣΤΟ WIKIMEDIA COMMONS"
+            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΟ WIKIMEDIA COMMONS"
             setOnClickListener { searchCommons() }
         }
         catalogResults = LinearLayout(this).apply {
@@ -160,7 +160,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
         })
         val wikidataButton = Button(this).apply {
-            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            text = "6. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
             setOnClickListener { searchWikidata() }
         }
         wikidataResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
