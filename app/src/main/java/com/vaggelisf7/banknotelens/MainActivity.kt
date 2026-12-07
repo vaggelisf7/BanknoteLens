@@ -438,6 +438,12 @@ class MainActivity : AppCompatActivity() {
             ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
             ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q[0-9]+")) }
 
+    private fun cleanMetadata(value: String): String =
+        value.replace(Regex("<[^>]*>"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(500)
+
     private fun metadataValue(metadata: JSONObject, key: String): String =
         cleanMetadata(metadata.optJSONObject(key)?.optString("value").orEmpty())
 
