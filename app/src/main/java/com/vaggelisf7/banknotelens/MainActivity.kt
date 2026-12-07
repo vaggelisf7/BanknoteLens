@@ -45,17 +45,13 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var previewView: PreviewView
     private lateinit var resultText: TextView
-    private lateinit var nameInput: EditText
     private lateinit var catalogQuery: EditText
     private lateinit var catalogResults: LinearLayout
     private lateinit var wikidataResults: LinearLayout
-    private lateinit var saveButton: Button
-    private lateinit var matchButton: Button
     private lateinit var banknoteIndexButton: Button
     private lateinit var imageCapture: ImageCapture
     private lateinit var cameraExecutor: ExecutorService
 
-    private var lastDescriptor: FloatArray? = null
     private var lastOcrText: String = ""
     private val cameraPermission = 100
     private val mainHandler by lazy { android.os.Handler(mainLooper) }
@@ -75,7 +71,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 8, 0, 8)
         }
         val subtitle = TextView(this).apply {
-            text = "Οπτική σύγκριση χαρτονομισμάτων • χωρίς συνδρομή"
+            text = "Αναγνώριση χαρτονομισμάτων από όλο τον κόσμο"
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 8)
@@ -87,26 +83,19 @@ class MainActivity : AppCompatActivity() {
             text = "1. ΦΩΤΟΓΡΑΦΙΣΗ"
             setOnClickListener { takePhoto() }
         }
-        nameInput = EditText(this).apply {
-            hint = "Ονομασία δείγματος (π.χ. 10 ευρώ, εμπρός)"
-            isSingleLine = true
-            textSize = 14f
-        }
-        saveButton = Button(this).apply {
-            text = "2. ΑΠΟΘΗΚΕΥΣΗ ΩΣ ΔΕΙΓΜΑ"
-            isEnabled = false
-            setOnClickListener { saveReference() }
-        }
-        matchButton = Button(this).apply {
-            text = "3. ΣΥΓΚΡΙΣΗ ΜΕ ΤΑ ΔΕΙΓΜΑΤΑ ΜΟΥ"
-            isEnabled = false
-            setOnClickListener { identifyReference() }
-        }
         resultText = TextView(this).apply {
-            text = "Φωτογράφισε ένα χαρτονόμισμα. Μπορείς να αποθηκεύσεις γνωστά δείγματα και να τα συγκρίνεις με επόμενες φωτογραφίες."
+            text = "Φωτογράφισε ένα χαρτονόμισμα. Το OCR θα προσπαθήσει να διαβάσει επιγραφές, αριθμούς και ονομαστικές αξίες. Δεν αποθηκεύονται φωτογραφίες ή δείγματα στη συσκευή."
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(4, 8, 4, 12)
+        }
+        val abanknoteButton = Button(this).apply {
+            text = "2. ΑΝΑΓΝΩΡΙΣΗ ΦΩΤΟΓΡΑΦΙΑΣ ΜΕ ABANKNOTE"
+            setOnClickListener { openExternal("https://abanknote.com/identify") }
+        }
+        val banknoteMuseumButton = Button(this).apply {
+            text = "3. BANK NOTE MUSEUM (BANKNOTE.WS)"
+            setOnClickListener { openExternal("https://banknote.ws/") }
         }
 
         val catalogTitle = TextView(this).apply {
@@ -124,7 +113,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
         }
         val catalogButton = Button(this).apply {
-            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΟΝ ΕΞΩΤΕΡΙΚΟ ΚΑΤΑΛΟΓΟ"
+            text = "4. ΑΝΑΖΗΤΗΣΗ ΣΤΟ WIKIMEDIA COMMONS"
             setOnClickListener { searchCommons() }
         }
         catalogResults = LinearLayout(this).apply {
@@ -137,10 +126,19 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
         ))
         content.addView(captureButton)
-        content.addView(nameInput)
-        content.addView(saveButton)
-        content.addView(matchButton)
         content.addView(resultText)
+        content.addView(abanknoteButton)
+        content.addView(TextView(this).apply {
+            text = "Η ABanknote προσφέρει αναγνώριση με ανέβασμα φωτογραφίας. Η διαδικασία ολοκληρώνεται στον ιστότοπό της και μπορεί να απαιτεί δωρεάν λογαριασμό."
+            textSize = 12f
+            setPadding(4, 0, 4, 8)
+        })
+        content.addView(banknoteMuseumButton)
+        content.addView(TextView(this).apply {
+            text = "Το Bank Note Museum είναι εικονογραφημένος κατάλογος χαρτονομισμάτων ανά ήπειρο και χώρα. Δεν αποτελεί επιβεβαιωμένη υπηρεσία αυτόματης αναγνώρισης φωτογραφίας."
+            textSize = 12f
+            setPadding(4, 0, 4, 8)
+        })
         banknoteIndexButton = Button(this).apply {
             text = "4. ΑΝΑΖΗΤΗΣΗ OCR ΣΤΟ BANKNOTE INDEX"
             isEnabled = false
@@ -162,7 +160,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
         })
         val wikidataButton = Button(this).apply {
-            text = "6. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
             setOnClickListener { searchWikidata() }
         }
         wikidataResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -179,7 +177,8 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(scroll)
 
-        updateStoredSampleButtons()
+        // Καθαρισμός τυχόν προσωπικών δειγμάτων από προηγούμενες εκδόσεις.
+        getSharedPreferences("visual_samples", MODE_PRIVATE).edit().clear().apply()
         if (hasCameraPermission()) startCamera() else ActivityCompat.requestPermissions(
             this, arrayOf(Manifest.permission.CAMERA), cameraPermission
         )
@@ -229,14 +228,12 @@ class MainActivity : AppCompatActivity() {
         resultText.text = "Επεξεργασία φωτογραφίας..."
         imageCapture.takePicture(cameraExecutor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(proxy: ImageProxy) {
-                val descriptor = VisualMatcher.describe(proxy)
                 val mediaImage = proxy.image
                 if (mediaImage == null) {
                     proxy.close()
                     runOnUiThread { resultText.text = "Δεν ήταν δυνατή η ανάγνωση της φωτογραφίας." }
                     return
                 }
-                lastDescriptor = descriptor
                 val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
                 val recognizers = listOf(
                     TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
@@ -259,20 +256,16 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread {
                             lastOcrText = searchText
                             banknoteIndexButton.isEnabled = searchText.isNotBlank()
-                            saveButton.isEnabled = true
-                            matchButton.isEnabled = storedCount() > 0
                             val ocr = if (found.isEmpty()) "Δεν εντοπίστηκε αναγνώσιμο κείμενο." else
                                 "ΣΥΜΠΛΗΡΩΜΑΤΙΚΟ OCR:\n" + found.joinToString("\n")
                             resultText.text = "Η οπτική αποτύπωση ολοκληρώθηκε.\n" +
-                                "Μπορείς να αποθηκεύσεις το χαρτονόμισμα ως δείγμα ή να το συγκρίνεις με ήδη αποθηκευμένα δείγματα.\n\n" + ocr
+                                "Χρησιμοποίησε το OCR ως βοήθημα αναζήτησης· δεν αποτελεί βέβαιη ταυτοποίηση.\n\n" + ocr
                         }
                     }
                     .addOnFailureListener { error ->
                         runOnUiThread {
                             lastOcrText = ""
                             banknoteIndexButton.isEnabled = false
-                            saveButton.isEnabled = true
-                            matchButton.isEnabled = storedCount() > 0
                             resultText.text = "Η οπτική αποτύπωση ολοκληρώθηκε. Το OCR απέτυχε: ${error.message}"
                         }
                     }
@@ -309,33 +302,6 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         } catch (e: Exception) {
             resultText.text = "Δεν ήταν δυνατό να ανοίξει η αναζήτηση: ${e.message}"
-        }
-    }
-
-    private fun saveReference() {
-        val descriptor = lastDescriptor ?: return
-        val label = nameInput.text.toString().trim()
-        if (label.isBlank()) {
-            nameInput.error = "Δώσε μια ονομασία για το δείγμα"
-            return
-        }
-        VisualMatcher.save(this, label, descriptor)
-        nameInput.text.clear()
-        updateStoredSampleButtons()
-        resultText.text = "Αποθηκεύτηκε το δείγμα «$label» στη συσκευή. Η αποθήκευση γίνεται τοπικά."
-    }
-
-    private fun identifyReference() {
-        val descriptor = lastDescriptor ?: return
-        val best = VisualMatcher.findBest(this, descriptor)
-        if (best == null) {
-            resultText.text = "Δεν υπάρχουν αποθηκευμένα δείγματα."
-            return
-        }
-        resultText.text = if (best.distance <= 0.22f) {
-            "ΠΙΘΑΝΗ ΟΠΤΙΚΗ ΑΝΤΙΣΤΟΙΧΙΑ\n${best.label}\nΠειραματική ένδειξη ομοιότητας: ${((1f - best.distance).coerceIn(0f, 1f) * 100).toInt()}%\n\nΗ ένδειξη δεν πιστοποιεί ταυτότητα, γνησιότητα ή αξία."
-        } else {
-            "Δεν βρέθηκε αρκετά κοντινό δείγμα.\nΠλησιέστερο: ${best.label}\nΗ φωτογραφία δεν ταυτοποιήθηκε με ασφάλεια."
         }
     }
 
@@ -657,13 +623,14 @@ class MainActivity : AppCompatActivity() {
     private fun metadataValue(metadata: JSONObject, key: String): String =
         cleanMetadata(metadata.optJSONObject(key)?.optString("value").orEmpty())
 
-    private fun storedCount() = VisualMatcher.count(this)
-
-    private fun updateStoredSampleButtons() {
-        val count = storedCount()
-        matchButton.isEnabled = count > 0 && lastDescriptor != null
-        if (count > 0 && lastDescriptor == null) {
-            resultText.text = "Αποθηκευμένα προσωπικά δείγματα: $count. Φωτογράφισε ένα χαρτονόμισμα για σύγκριση."
+    private fun openExternal(url: String) {
+        try {
+            startActivity(android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url)
+            ))
+        } catch (e: Exception) {
+            resultText.text = "Δεν ήταν δυνατό να ανοίξει ο ιστότοπος: ${e.message}"
         }
     }
 
