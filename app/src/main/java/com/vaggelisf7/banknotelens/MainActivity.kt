@@ -2,7 +2,6 @@ package com.vaggelisf7.banknotelens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Build
 import android.text.Html
@@ -10,7 +9,6 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -46,7 +44,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var resultText: TextView
     private lateinit var catalogQuery: EditText
-    private lateinit var catalogResults: LinearLayout
     private lateinit var wikidataResults: LinearLayout
     private lateinit var banknoteIndexButton: Button
     private lateinit var imageCapture: ImageCapture
@@ -98,26 +95,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { openExternal("https://banknote.ws/") }
         }
 
-        val catalogTitle = TextView(this).apply {
-            text = "ΕΞΩΤΕΡΙΚΟΣ ΚΑΤΑΛΟΓΟΣ – WIKIMEDIA COMMONS"
-            textSize = 18f
-            setPadding(0, 18, 0, 4)
-        }
-        val catalogInfo = TextView(this).apply {
-            text = "Αναζήτησε εικόνες χαρτονομισμάτων από το δημόσιο αποθετήριο Wikimedia Commons. Εμφανίζονται μόνο αποτελέσματα με δηλωμένα στοιχεία άδειας. Η αναζήτηση βοηθά στην έρευνα, δεν ταυτοποιεί αυτόματα τη φωτογραφία."
-            textSize = 13f
-        }
         catalogQuery = EditText(this).apply {
-            hint = "π.χ. Greek drachma banknote ή 100 euro"
+            hint = "π.χ. banknote, χώρα ή νόμισμα"
             setSingleLine(true)
             textSize = 14f
-        }
-        val catalogButton = Button(this).apply {
-            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΟ WIKIMEDIA COMMONS"
-            setOnClickListener { searchCommons() }
-        }
-        catalogResults = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
         }
 
         content.addView(title)
@@ -145,11 +126,16 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { searchBanknoteIndex() }
         }
         content.addView(banknoteIndexButton)
-        content.addView(catalogTitle)
-        content.addView(catalogInfo)
+        content.addView(TextView(this).apply {
+            text = "ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            textSize = 18f
+            setPadding(0, 18, 0, 4)
+        })
+        content.addView(TextView(this).apply {
+            text = "Αναζήτησε εγγραφές για χαρτονομίσματα, νομίσματα, χώρες και εκδότες. Η εφαρμογή εμφανίζει τα διαθέσιμα στοιχεία της Wikidata χωρίς να χρησιμοποιεί το Wikimedia Commons."
+            textSize = 13f
+        })
         content.addView(catalogQuery)
-        content.addView(catalogButton)
-        content.addView(catalogResults)
         content.addView(TextView(this).apply {
             text = "WIKIDATA – ΣΤΟΙΧΕΙΑ ΕΚΔΟΣΕΩΝ ΚΑΙ ΝΟΜΙΣΜΑΤΩΝ"
             textSize = 18f
@@ -160,7 +146,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
         })
         val wikidataButton = Button(this).apply {
-            text = "6. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
+            text = "5. ΑΝΑΖΗΤΗΣΗ ΣΤΗ WIKIDATA"
             setOnClickListener { searchWikidata() }
         }
         wikidataResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -305,126 +291,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun searchCommons() {
-        val term = catalogQuery.text.toString().trim()
-        if (term.isBlank()) {
-            catalogQuery.error = "Γράψε χώρα, νόμισμα ή ονομαστική αξία"
-            return
-        }
-        catalogResults.removeAllViews()
-        catalogResults.addView(TextView(this).apply { text = "Αναζήτηση στο Wikimedia Commons..." })
-        Thread {
-            try {
-                val encoded = URLEncoder.encode("banknote $term", "UTF-8")
-                val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=420&iiextmetadatafilter=LicenseShortName%7CArtist%7CCredit%7CLicenseUrl%7CImageDescription&format=json"
-                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15000
-                    readTimeout = 20000
-                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4 (educational banknote reference app)")
-                }
-                val json = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
-                val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
-                val entries = mutableListOf<CommonsEntry>()
-                if (pages != null) {
-                    val keys = pages.keys()
-                    while (keys.hasNext()) {
-                        val page = pages.optJSONObject(keys.next()) ?: continue
-                        val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
-                        val meta = info.optJSONObject("extmetadata") ?: continue
-                        val license = meta.optJSONObject("LicenseShortName")?.optString("value", "")?.trim().orEmpty()
-                        val licenseUrl = meta.optJSONObject("LicenseUrl")?.optString("value", "")?.trim().orEmpty()
-                        if (license.isBlank() || licenseUrl.isBlank()) continue
-                        entries.add(CommonsEntry(
-                            page.optString("title"),
-                            info.optString("thumburl", info.optString("url")),
-                            info.optString("descriptionurl"),
-                            license,
-                            cleanMetadata(meta.optJSONObject("Artist")?.optString("value", "") ?: ""),
-                            cleanMetadata(meta.optJSONObject("Credit")?.optString("value", "") ?: ""),
-                            cleanMetadata(meta.optJSONObject("ImageDescription")?.optString("value", "") ?: "")
-                        ))
-                    }
-                }
-                mainHandler.post {
-                    catalogResults.removeAllViews()
-                    if (entries.isEmpty()) {
-                        catalogResults.addView(TextView(this).apply {
-                            text = "Δεν βρέθηκαν εικόνες με συμπληρωμένα στοιχεία άδειας. Δοκίμασε διαφορετική γραφή ή όνομα νομίσματος."
-                        })
-                    } else {
-                        catalogResults.addView(TextView(this).apply {
-                            text = "Βρέθηκαν ${entries.size} αποτελέσματα με δηλωμένη άδεια. Έλεγξε πάντα τους όρους στην αρχική σελίδα."
-                            textSize = 13f
-                        })
-                        entries.forEach { addCommonsCard(it) }
-                    }
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    catalogResults.removeAllViews()
-                    catalogResults.addView(TextView(this).apply {
-                        text = "Η αναζήτηση απέτυχε: ${e.message}\nΈλεγξε τη σύνδεση στο διαδίκτυο και δοκίμασε ξανά."
-                    })
-                }
-            }
-        }.start()
-    }
-
-    private fun cleanMetadata(value: String): String =
-        (if (Build.VERSION.SDK_INT >= 24) Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY) else Html.fromHtml(value)).toString().trim().take(350)
-
-    private data class CommonsEntry(
-        val title: String, val thumbnail: String, val pageUrl: String,
-        val license: String, val artist: String, val credit: String, val description: String
-    )
-
-    private fun addCommonsCard(entry: CommonsEntry) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(10, 10, 10, 14)
-        }
-        val heading = TextView(this).apply {
-            text = entry.title.removePrefix("File:")
-            textSize = 16f
-        }
-        card.addView(heading)
-        val image = ImageView(this).apply {
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
-        }
-        card.addView(image)
-        card.addView(TextView(this).apply {
-            text = "Άδεια: ${entry.license}\nΔημιουργός: ${entry.artist.ifBlank { "Δεν αναφέρεται" }}\nΠηγή/πίστωση: ${entry.credit.ifBlank { "Δεν αναφέρεται" }}\n${entry.description}"
-            textSize = 13f
-            setTextIsSelectable(true)
-        })
-        card.addView(Button(this).apply {
-            text = "Άνοιγμα πρωτότυπης σελίδας και όρων"
-            setOnClickListener {
-                if (entry.pageUrl.isNotBlank()) {
-                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(entry.pageUrl)))
-                }
-            }
-        })
-        catalogResults.addView(card)
-        Thread {
-            try {
-                val connection = (URL(entry.thumbnail).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000
-                    readTimeout = 15000
-                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.4")
-                }
-                val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                connection.disconnect()
-                if (bitmap != null) mainHandler.post { image.setImageBitmap(bitmap) }
-            } catch (_: Exception) { }
-        }.start()
-    }
-
-
     private data class WikidataEntry(
         val id: String, val label: String, val description: String, val pageUrl: String
     )
@@ -445,7 +311,7 @@ class MainActivity : AppCompatActivity() {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 20000
-                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.8 (educational banknote reference app)")
                 }
                 val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
@@ -513,7 +379,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadWikidataDetails(entry: WikidataEntry, block: LinearLayout) {
         val loading = TextView(this).apply {
-            text = "Ανάκτηση στοιχείων και ελέγχου εικόνας..."
+            text = "Ανάκτηση στοιχείων από τη Wikidata..."
             textSize = 13f
         }
         block.addView(loading)
@@ -524,7 +390,7 @@ class MainActivity : AppCompatActivity() {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 20000
-                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
+                    setRequestProperty("User-Agent", "BanknoteLensAndroid/0.8 (educational banknote reference app)")
                 }
                 val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
@@ -537,75 +403,27 @@ class MainActivity : AppCompatActivity() {
                 val imageFile = claims.optJSONArray("P18")?.optJSONObject(0)
                     ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
                     ?.optString("value")?.takeIf { it.isNotBlank() }
-                var imageBitmap: android.graphics.Bitmap? = null
-                var imageDetails = "Δεν υπάρχει συνδεδεμένη εικόνα P18 στη Wikidata."
-                var imagePage = ""
-                if (imageFile != null) {
-                    val title = URLEncoder.encode("File:$imageFile", "UTF-8")
-                    val commonsUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$title&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640&format=json"
-                    val commonsConnection = (URL(commonsUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000
-                        readTimeout = 20000
-                        setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5 (educational banknote reference app)")
-                    }
-                    val commonsJson = JSONObject(commonsConnection.inputStream.bufferedReader().use { it.readText() })
-                    commonsConnection.disconnect()
-                    val pages = commonsJson.optJSONObject("query")?.optJSONObject("pages")
-                    val pageKeys = pages?.keys()
-                    val page = if (pages != null && pageKeys != null && pageKeys.hasNext()) pages.optJSONObject(pageKeys.next()) else null
-                    val info = page?.optJSONArray("imageinfo")?.optJSONObject(0)
-                    val meta = info?.optJSONObject("extmetadata")
-                    val license = meta?.let { metadataValue(it, "LicenseShortName") }.orEmpty()
-                    val licenseUrl = meta?.let { metadataValue(it, "LicenseUrl") }.orEmpty()
-                    imagePage = info?.optString("descriptionurl").orEmpty()
-                    if (info != null && license.isNotBlank() && licenseUrl.isNotBlank()) {
-                        val thumb = info.optString("thumburl", info.optString("url"))
-                        if (thumb.isNotBlank()) {
-                            val imageConnection = (URL(thumb).openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 12000
-                                readTimeout = 15000
-                                setRequestProperty("User-Agent", "BanknoteLensAndroid/0.5")
-                            }
-                            imageBitmap = imageConnection.inputStream.use { BitmapFactory.decodeStream(it) }
-                            imageConnection.disconnect()
-                        }
-                        val artist = meta?.let { metadataValue(it, "Artist") }.orEmpty()
-                        val credit = meta?.let { metadataValue(it, "Credit") }.orEmpty()
-                        val description = meta?.let { metadataValue(it, "ImageDescription") }.orEmpty()
-                        imageDetails = "Αρχείο: $imageFile\nΆδεια: $license\nΣύνδεσμος άδειας: $licenseUrl\nΔημιουργός: ${artist.ifBlank { "Δεν αναφέρεται" }}\nΠίστωση: ${credit.ifBlank { "Δεν αναφέρεται" }}\n$description\n\nΈλεγξε την πρωτότυπη σελίδα πριν από οποιαδήποτε επαναχρησιμοποίηση."
-                    } else {
-                        imageDetails = "Βρέθηκε αρχείο εικόνας ($imageFile), αλλά λείπουν πλήρη στοιχεία άδειας. Δεν εμφανίζεται ως εγκεκριμένη εικόνα αναφοράς."
-                    }
-                }
                 val summary = buildString {
-                    append("Wikidata ID: ${entry.id}\n")
-                    append("Χώρα (P17): ${countryId ?: "Δεν δηλώνεται"}\n")
-                    append("Κατηγορία (P31): ${typeId ?: "Δεν δηλώνεται"}\n")
-                    append("Νόμισμα (P38): ${currencyId ?: "Δεν δηλώνεται"}\n\n")
-                    append(imageDetails)
+                    append("Wikidata ID: ${entry.id}\\n")
+                    append("Χώρα (P17): ${countryId ?: "Δεν δηλώνεται"}\\n")
+                    append("Κατηγορία (P31): ${typeId ?: "Δεν δηλώνεται"}\\n")
+                    append("Νόμισμα (P38): ${currencyId ?: "Δεν δηλώνεται"}\\n")
+                    append("Συνδεδεμένο αρχείο εικόνας (P18): ${imageFile ?: "Δεν υπάρχει"}\\n\\n")
+                    append("Η εφαρμογή δεν κατεβάζει ούτε εμφανίζει εικόνες από το Wikimedia Commons.\\n")
+                    append("Τα Q-ID είναι αναγνωριστικά οντοτήτων της Wikidata και μπορείς να ανοίξεις την εγγραφή για πλήρη στοιχεία.")
                 }
                 mainHandler.post {
                     loading.text = summary
                     loading.setTextIsSelectable(true)
-                    imageBitmap?.let { bitmap ->
-                        val preview = ImageView(this).apply {
-                            adjustViewBounds = true
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            setImageBitmap(bitmap)
+                    block.addView(Button(this).apply {
+                        text = "Άνοιγμα πλήρους εγγραφής Wikidata"
+                        setOnClickListener {
+                            startActivity(android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://www.wikidata.org/wiki/${entry.id}")
+                            ))
                         }
-                        block.addView(preview, block.indexOfChild(loading))
-                    }
-                    if (imagePage.isNotBlank()) {
-                        block.addView(Button(this).apply {
-                            text = "Άνοιγμα πρωτότυπης εικόνας και άδειας"
-                            setOnClickListener {
-                                startActivity(android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(imagePage)
-                                ))
-                            }
-                        })
-                    }
+                    })
                 }
             } catch (e: Exception) {
                 mainHandler.post {
